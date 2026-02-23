@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Release Swimlane Dashboard - Logging Framework</title>
+    <style>
+        :root {
+            --phase-logging: #1a73e8;
+            --phase-design: #e67c00;
+            --phase-execution: #0d7a3f;
+            --phase-analysis: #9c27b0;
+            --bg-light: #f8f9fa;
+            --border-color: #dee2e6;
+            --text-primary: #212529;
+            --text-secondary: #6c757d;
+            --shadow: 0 2px 8px rgba(0,0,0,0.08);
+            --radius: 8px;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #eef1f5;
+            color: var(--text-primary);
+            min-height: 100vh;
+        }
+
+        /* Header */
+        .dashboard-header {
+            background: linear-gradient(135deg, #1a237e 0%, #283593 50%, #3949ab 100%);
+            color: white;
+            padding: 24px 40px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        }
+
+        .dashboard-header h1 {
+            font-size: 26px;
+            font-weight: 600;
+            margin-bottom: 6px;
+        }
+
+        .dashboard-header p {
+            font-size: 14px;
+            opacity: 0.85;
+        }
+
+        /* Summary Cards */
+        .summary-bar {
+            display: flex;
+            gap: 20px;
+            padding: 24px 40px;
+            flex-wrap: wrap;
+        }
+
+        .summary-card {
+            background: white;
+            border-radius: var(--radius);
+            padding: 18px 24px;
+            flex: 1;
+            min-width: 180px;
+            box-shadow: var(--shadow);
+            border-left: 4px solid var(--phase-logging);
+        }
+
+        .summary-card:nth-child(2) { border-left-color: var(--phase-design); }
+        .summary-card:nth-child(3) { border-left-color: var(--phase-execution); }
+        .summary-card:nth-child(4) { border-left-color: var(--phase-analysis); }
+
+        .summary-card .label {
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--text-secondary);
+            margin-bottom: 4px;
+        }
+
+        .summary-card .value {
+            font-size: 28px;
+            font-weight: 700;
+        }
+
+        /* Phase Timeline Legend */
+        .timeline-legend {
+            display: flex;
+            align-items: center;
+            gap: 24px;
+            padding: 0 40px 16px;
+            flex-wrap: wrap;
+        }
+
+        .legend-title {
+            font-weight: 600;
+            font-size: 14px;
+            color: var(--text-secondary);
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+        }
+
+        .legend-dot {
+            width: 14px;
+            height: 14px;
+            border-radius: 3px;
+        }
+
+        .legend-dot.logging { background: var(--phase-logging); }
+        .legend-dot.design { background: var(--phase-design); }
+        .legend-dot.execution { background: var(--phase-execution); }
+        .legend-dot.analysis { background: var(--phase-analysis); }
+
+        /* Swimlane Container */
+        .swimlane-container {
+            padding: 0 40px 40px;
+        }
+
+        /* Phase Timeline Bar */
+        .phase-timeline {
+            background: white;
+            border-radius: var(--radius);
+            box-shadow: var(--shadow);
+            margin-bottom: 24px;
+            overflow: hidden;
+        }
+
+        .phase-timeline-header {
+            padding: 16px 24px;
+            font-weight: 600;
+            font-size: 15px;
+            background: #f1f3f5;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .phase-bar-container {
+            display: flex;
+            height: 56px;
+            position: relative;
+        }
+
+        .phase-bar {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: 600;
+            font-size: 13px;
+            letter-spacing: 0.5px;
+            position: relative;
+            cursor: pointer;
+            transition: filter 0.2s;
+        }
+
+        .phase-bar:hover {
+            filter: brightness(1.1);
+        }
+
+        .phase-bar .phase-dates {
+            font-size: 10px;
+            font-weight: 400;
+            opacity: 0.9;
+            display: block;
+            margin-top: 2px;
+        }
+
+        .phase-bar.logging { background: var(--phase-logging); flex: 2; }
+        .phase-bar.design { background: var(--phase-design); flex: 2; }
+        .phase-bar.execution { background: var(--phase-execution); flex: 4; }
+        .phase-bar.analysis { background: var(--phase-analysis); flex: 2; }
+
+        .phase-bar::after {
+            content: '';
+            position: absolute;
+            right: 0;
+            top: 10%;
+            height: 80%;
+            width: 1px;
+            background: rgba(255,255,255,0.3);
+        }
+
+        .phase-bar:last-child::after { display: none; }
+
+        /* Current Phase Indicator */
+        .current-indicator {
+            position: absolute;
+            top: -6px;
+            width: 2px;
+            height: calc(100% + 12px);
+            background: #ff1744;
+            z-index: 10;
+        }
+
+        .current-indicator::before {
+            content: 'TODAY';
+            position: absolute;
+            top: -18px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 9px;
+            font-weight: 700;
+            color: #ff1744;
+            letter-spacing: 1px;
+        }
+
+        .current-indicator::after {
+            content: '';
+            position: absolute;
+            top: -6px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #ff1744;
+        }
+
+        /* Release Swimlane */
+        .swimlane {
+            background: white;
+            border-radius: var(--radius);
+            box-shadow: var(--shadow);
+            margin-bottom: 24px;
+            overflow: hidden;
+        }
+
+        .swimlane-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 18px 24px;
+            cursor: pointer;
+            user-select: none;
+            transition: background 0.2s;
+        }
+
+        .swimlane-header:hover {
+            background: #f8f9fa;
+        }
+
+        .swimlane-header-left {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .release-badge {
+            padding: 6px 16px;
+            border-radius: 20px;
+            font-weight: 700;
+            font-size: 13px;
+            color: white;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .release-badge.sep { background: linear-gradient(135deg, #1a73e8, #4285f4); }
+        .release-badge.nov { background: linear-gradient(135deg, #e67c00, #f59e0b); }
+
+        .release-info h3 {
+            font-size: 18px;
+            font-weight: 600;
+        }
+
+        .release-info .meta {
+            font-size: 13px;
+            color: var(--text-secondary);
+            margin-top: 2px;
+        }
+
+        .swimlane-header-right {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .task-count-badge {
+            background: #e8eaed;
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .collapse-icon {
+            font-size: 20px;
+            color: var(--text-secondary);
+            transition: transform 0.3s;
+        }
+
+        .swimlane.collapsed .collapse-icon {
+            transform: rotate(-90deg);
+        }
+
+        .swimlane.collapsed .swimlane-body {
+            display: none;
+        }
+
+        /* Swimlane Body */
+        .swimlane-body {
+            border-top: 1px solid var(--border-color);
+        }
+
+        /* Phase Progress in swimlane */
+        .phase-progress {
+            display: flex;
+            padding: 0 24px;
+            height: 40px;
+            background: #fafbfc;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .phase-progress-segment {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 11px;
+            font-weight: 600;
+            color: white;
+            position: relative;
+        }
+
+        .phase-progress-segment.logging { background: var(--phase-logging); flex: 2; opacity: 0.85; }
+        .phase-progress-segment.design { background: var(--phase-design); flex: 2; opacity: 0.85; }
+        .phase-progress-segment.execution { background: var(--phase-execution); flex: 4; opacity: 0.85; }
+        .phase-progress-segment.analysis { background: var(--phase-analysis); flex: 2; opacity: 0.85; }
+
+        .phase-progress-segment.active { opacity: 1; }
+        .phase-progress-segment.completed { opacity: 0.6; }
+
+        /* Task Grid */
+        .task-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+            gap: 12px;
+            padding: 20px 24px;
+        }
+
+        .task-card {
+            background: #f8f9fa;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            padding: 14px 16px;
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+            transition: all 0.2s;
+            cursor: default;
+        }
+
+        .task-card:hover {
+            background: #eef1f5;
+            border-color: #c8ccd0;
+            transform: translateY(-1px);
+            box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+        }
+
+        .task-status-icon {
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            flex-shrink: 0;
+            margin-top: 1px;
+        }
+
+        .task-status-icon.completed {
+            background: #d4edda;
+            color: #155724;
+        }
+
+        .task-status-icon.in-progress {
+            background: #fff3cd;
+            color: #856404;
+        }
+
+        .task-status-icon.planned {
+            background: #e2e3e5;
+            color: #383d41;
+        }
+
+        .task-status-icon.blocked {
+            background: #f8d7da;
+            color: #721c24;
+        }
+
+        .task-details {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .task-name {
+            font-size: 13px;
+            font-weight: 600;
+            word-break: break-word;
+            line-height: 1.3;
+        }
+
+        .task-meta {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 6px;
+            flex-wrap: wrap;
+        }
+
+        .task-phase-tag {
+            font-size: 10px;
+            padding: 2px 8px;
+            border-radius: 10px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .task-phase-tag.logging { background: rgba(26,115,232,0.12); color: var(--phase-logging); }
+        .task-phase-tag.design { background: rgba(230,124,0,0.12); color: var(--phase-design); }
+        .task-phase-tag.execution { background: rgba(13,122,63,0.12); color: var(--phase-execution); }
+        .task-phase-tag.analysis { background: rgba(156,39,176,0.12); color: var(--phase-analysis); }
+
+        .task-status-label {
+            font-size: 10px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .task-status-label.completed { color: #155724; }
+        .task-status-label.in-progress { color: #856404; }
+        .task-status-label.planned { color: #383d41; }
+        .task-status-label.blocked { color: #721c24; }
+
+        /* Filter Bar */
+        .filter-bar {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 16px 40px;
+            flex-wrap: wrap;
+        }
+
+        .filter-bar label {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-secondary);
+        }
+
+        .filter-btn {
+            padding: 6px 16px;
+            border: 1px solid var(--border-color);
+            border-radius: 20px;
+            background: white;
+            font-size: 12px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .filter-btn:hover {
+            background: #f1f3f5;
+        }
+
+        .filter-btn.active {
+            background: #1a237e;
+            color: white;
+            border-color: #1a237e;
+        }
+
+        /* Status summary mini-bar */
+        .status-summary {
+            display: flex;
+            gap: 16px;
+            align-items: center;
+        }
+
+        .status-dot {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+
+        .status-dot::before {
+            content: '';
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+        }
+
+        .status-dot.completed::before { background: #28a745; }
+        .status-dot.in-progress::before { background: #ffc107; }
+        .status-dot.planned::before { background: #adb5bd; }
+        .status-dot.blocked::before { background: #dc3545; }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .summary-bar, .swimlane-container, .filter-bar, .timeline-legend {
+                padding-left: 16px;
+                padding-right: 16px;
+            }
+
+            .dashboard-header {
+                padding: 18px 16px;
+            }
+
+            .task-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .phase-bar span {
+                font-size: 10px;
+            }
+        }
+
+        /* Tooltip */
+        .tooltip {
+            position: relative;
+        }
+
+        .tooltip .tooltip-text {
+            visibility: hidden;
+            background: #333;
+            color: white;
+            font-size: 12px;
+            padding: 6px 12px;
+            border-radius: 4px;
+            position: absolute;
+            bottom: 125%;
+            left: 50%;
+            transform: translateX(-50%);
+            white-space: nowrap;
+            z-index: 100;
+            opacity: 0;
+            transition: opacity 0.2s;
+        }
+
+        .tooltip:hover .tooltip-text {
+            visibility: visible;
+            opacity: 1;
+        }
+
+        /* Gantt-like mini timeline per task */
+        .task-timeline-bar {
+            height: 6px;
+            border-radius: 3px;
+            margin-top: 8px;
+            background: #e9ecef;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .task-timeline-fill {
+            height: 100%;
+            border-radius: 3px;
+            transition: width 0.5s ease;
+        }
+
+        .task-timeline-fill.completed { background: #28a745; width: 100%; }
+        .task-timeline-fill.in-progress { background: #ffc107; width: 60%; }
+        .task-timeline-fill.planned { background: #adb5bd; width: 0%; }
+        .task-timeline-fill.blocked { background: #dc3545; width: 30%; }
+    </style>
+</head>
+<body>
+
+    <div class="dashboard-header">
+        <h1>Release Swimlane Dashboard</h1>
+        <p>Logging Framework - Timeline, Task Status &amp; Release Plan Overview</p>
+    </div>
+
+    <div class="summary-bar" id="summaryBar">
+        <!-- Populated by JS -->
+    </div>
+
+    <div class="timeline-legend">
+        <span class="legend-title">Phases:</span>
+        <div class="legend-item"><div class="legend-dot logging"></div> Logging Framework</div>
+        <div class="legend-item"><div class="legend-dot design"></div> Design Walkthrough</div>
+        <div class="legend-item"><div class="legend-dot execution"></div> Execution</div>
+        <div class="legend-item"><div class="legend-dot analysis"></div> Analysis</div>
+    </div>
+
+    <div class="filter-bar">
+        <label>Filter by Status:</label>
+        <button class="filter-btn active" data-filter="all" onclick="filterTasks('all', this)">All</button>
+        <button class="filter-btn" data-filter="completed" onclick="filterTasks('completed', this)">Completed</button>
+        <button class="filter-btn" data-filter="in-progress" onclick="filterTasks('in-progress', this)">In Progress</button>
+        <button class="filter-btn" data-filter="planned" onclick="filterTasks('planned', this)">Planned</button>
+        <button class="filter-btn" data-filter="blocked" onclick="filterTasks('blocked', this)">Blocked</button>
+    </div>
+
+    <div class="swimlane-container" id="swimlaneContainer">
+        <!-- Populated by JS -->
+    </div>
+
+    <script>
+        // =====================================================================
+        // DATA MODEL
+        // =====================================================================
+        const releaseData = [
+            {
+                id: 'sep-release',
+                name: 'Sep Release',
+                badgeClass: 'sep',
+                execution: 'Execution - 1',
+                timeline: {
+                    start: 'Jul 2025',
+                    end: 'Sep 2025'
+                },
+                phases: [
+                    { name: 'Logging Framework', key: 'logging', start: 'Jul 1', end: 'Jul 21' },
+                    { name: 'Design Walkthrough', key: 'design', start: 'Jul 22', end: 'Aug 8' },
+                    { name: 'Execution', key: 'execution', start: 'Aug 9', end: 'Sep 15' },
+                    { name: 'Analysis', key: 'analysis', start: 'Sep 16', end: 'Sep 30' }
+                ],
+                currentPhase: 'execution',
+                tasks: [
+                    { name: 'LLB_userdesktop-java-ingestion_1292', phase: 'execution', status: 'completed' },
+                    { name: 'LLB_llt_src_merger_1292', phase: 'execution', status: 'completed' },
+                    { name: 'LLB_llt_java_merger_1292', phase: 'execution', status: 'completed' },
+                    { name: 'LLB_llt-java-services_1292', phase: 'execution', status: 'in-progress' },
+                    { name: 'LLB_LL-EmailService_1292', phase: 'execution', status: 'in-progress' },
+                    { name: 'LLTEmail_ESC_Notification_1292', phase: 'execution', status: 'in-progress' },
+                    { name: 'LLB_userdesktop-java-managerhierarchy_1292', phase: 'design', status: 'completed' },
+                    { name: 'LLB_userdesktop-java-tickler_1292', phase: 'design', status: 'completed' },
+                    { name: 'LLB_udp-autoesc-webservice_1292', phase: 'execution', status: 'planned' },
+                    { name: 'LLB_userdesktop-java-cp-eventsync_1292', phase: 'execution', status: 'planned' },
+                    { name: 'LLB_udingestion_TPSBilling_1292', phase: 'execution', status: 'in-progress' },
+                    { name: 'LLCore_LIQ_FUNDING_RATE_1292', phase: 'analysis', status: 'planned' },
+                    { name: 'LLCORE_CCLO_CFD_HARMONIZATION_1292', phase: 'execution', status: 'in-progress' },
+                    { name: 'LLCore_DATA_SCAN_1292', phase: 'analysis', status: 'planned' },
+                    { name: 'LLCORE_RRM_Custom_Module_1292', phase: 'execution', status: 'planned' },
+                    { name: 'udp_register_interest_1292', phase: 'execution', status: 'planned' }
+                ]
+            },
+            {
+                id: 'nov-release',
+                name: 'Nov Release',
+                badgeClass: 'nov',
+                execution: 'Execution - 2',
+                timeline: {
+                    start: 'Sep 2025',
+                    end: 'Nov 2025'
+                },
+                phases: [
+                    { name: 'Logging Framework', key: 'logging', start: 'Sep 1', end: 'Sep 21' },
+                    { name: 'Design Walkthrough', key: 'design', start: 'Sep 22', end: 'Oct 8' },
+                    { name: 'Execution', key: 'execution', start: 'Oct 9', end: 'Nov 10' },
+                    { name: 'Analysis', key: 'analysis', start: 'Nov 11', end: 'Nov 30' }
+                ],
+                currentPhase: 'logging',
+                tasks: [
+                    { name: 'LLB_udp-mech-batchapi_1292', phase: 'execution', status: 'planned' },
+                    { name: 'LLB_udp-mech-ingestion_1292', phase: 'execution', status: 'planned' },
+                    { name: 'LLCORE_auto_stp_java_1292', phase: 'execution', status: 'planned' },
+                    { name: 'LLCORE_autostp_download_java_1292', phase: 'execution', status: 'planned' },
+                    { name: 'LLCORE_autostp_exception_java_1292', phase: 'design', status: 'planned' },
+                    { name: 'LLCORE_autostp_process_java_1292', phase: 'design', status: 'planned' },
+                    { name: 'LLB_llmaintenanceexecutor_1292', phase: 'execution', status: 'planned' },
+                    { name: 'LLB_userdesktop-java-pmrefresh_1292', phase: 'execution', status: 'planned' },
+                    { name: 'LLB_llt-age_1292', phase: 'execution', status: 'planned' },
+                    { name: 'LLB_ud_ingestion_foldercreation_1292', phase: 'execution', status: 'planned' },
+                    { name: 'LLB_llt-BUILT_INGESTION_1292', phase: 'execution', status: 'planned' },
+                    { name: 'LLCORE_dependencymgmt_java_1292', phase: 'execution', status: 'planned' },
+                    { name: 'BMO-Prod/LLCORE_RRM_OTTI_Module_1292', phase: 'execution', status: 'planned' },
+                    { name: 'BMO-Prod/LLCORE_FCB_DOC_1292', phase: 'execution', status: 'planned' }
+                ]
+            }
+        ];
+
+        // =====================================================================
+        // RENDER FUNCTIONS
+        // =====================================================================
+
+        function getStatusIcon(status) {
+            switch (status) {
+                case 'completed': return '\u2713';
+                case 'in-progress': return '\u25B6';
+                case 'planned': return '\u25CB';
+                case 'blocked': return '\u2716';
+                default: return '\u25CB';
+            }
+        }
+
+        function getStatusLabel(status) {
+            switch (status) {
+                case 'completed': return 'Completed';
+                case 'in-progress': return 'In Progress';
+                case 'planned': return 'Planned';
+                case 'blocked': return 'Blocked';
+                default: return 'Unknown';
+            }
+        }
+
+        function renderSummary() {
+            const allTasks = releaseData.flatMap(r => r.tasks);
+            const total = allTasks.length;
+            const completed = allTasks.filter(t => t.status === 'completed').length;
+            const inProgress = allTasks.filter(t => t.status === 'in-progress').length;
+            const planned = allTasks.filter(t => t.status === 'planned').length;
+
+            document.getElementById('summaryBar').innerHTML = `
+                <div class="summary-card">
+                    <div class="label">Total Tasks</div>
+                    <div class="value">${total}</div>
+                </div>
+                <div class="summary-card">
+                    <div class="label">Completed</div>
+                    <div class="value" style="color: #28a745;">${completed}</div>
+                </div>
+                <div class="summary-card">
+                    <div class="label">In Progress</div>
+                    <div class="value" style="color: #ffc107;">${inProgress}</div>
+                </div>
+                <div class="summary-card">
+                    <div class="label">Planned</div>
+                    <div class="value" style="color: #6c757d;">${planned}</div>
+                </div>
+            `;
+        }
+
+        function renderSwimlanes() {
+            const container = document.getElementById('swimlaneContainer');
+            container.innerHTML = '';
+
+            releaseData.forEach(release => {
+                const completedCount = release.tasks.filter(t => t.status === 'completed').length;
+                const inProgressCount = release.tasks.filter(t => t.status === 'in-progress').length;
+                const plannedCount = release.tasks.filter(t => t.status === 'planned').length;
+                const blockedCount = release.tasks.filter(t => t.status === 'blocked').length;
+
+                const swimlane = document.createElement('div');
+                swimlane.className = 'swimlane';
+                swimlane.id = release.id;
+
+                // Phase timeline bar
+                const phaseTimeline = `
+                    <div class="phase-timeline" style="margin-bottom:0; border-radius:0; box-shadow:none;">
+                        <div class="phase-bar-container">
+                            ${release.phases.map(phase => `
+                                <div class="phase-bar ${phase.key} tooltip">
+                                    <div style="text-align:center;">
+                                        <span>${phase.name}</span>
+                                        <span class="phase-dates">${phase.start} - ${phase.end}</span>
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+
+                // Task cards
+                const taskCards = release.tasks.map(task => `
+                    <div class="task-card" data-status="${task.status}" data-phase="${task.phase}">
+                        <div class="task-status-icon ${task.status}">${getStatusIcon(task.status)}</div>
+                        <div class="task-details">
+                            <div class="task-name">${task.name}</div>
+                            <div class="task-meta">
+                                <span class="task-phase-tag ${task.phase}">${task.phase}</span>
+                                <span class="task-status-label ${task.status}">${getStatusLabel(task.status)}</span>
+                            </div>
+                            <div class="task-timeline-bar">
+                                <div class="task-timeline-fill ${task.status}"></div>
+                            </div>
+                        </div>
+                    </div>
+                `).join('');
+
+                swimlane.innerHTML = `
+                    <div class="swimlane-header" onclick="toggleSwimlane('${release.id}')">
+                        <div class="swimlane-header-left">
+                            <span class="release-badge ${release.badgeClass}">${release.name}</span>
+                            <div class="release-info">
+                                <h3>${release.execution}</h3>
+                                <div class="meta">${release.timeline.start} - ${release.timeline.end}</div>
+                            </div>
+                        </div>
+                        <div class="swimlane-header-right">
+                            <div class="status-summary">
+                                <span class="status-dot completed">${completedCount}</span>
+                                <span class="status-dot in-progress">${inProgressCount}</span>
+                                <span class="status-dot planned">${plannedCount}</span>
+                                ${blockedCount > 0 ? `<span class="status-dot blocked">${blockedCount}</span>` : ''}
+                            </div>
+                            <span class="task-count-badge">${release.tasks.length} tasks</span>
+                            <span class="collapse-icon">\u25BC</span>
+                        </div>
+                    </div>
+                    <div class="swimlane-body">
+                        ${phaseTimeline}
+                        <div class="task-grid">
+                            ${taskCards}
+                        </div>
+                    </div>
+                `;
+
+                container.appendChild(swimlane);
+            });
+        }
+
+        // =====================================================================
+        // INTERACTION
+        // =====================================================================
+
+        function toggleSwimlane(id) {
+            const el = document.getElementById(id);
+            el.classList.toggle('collapsed');
+        }
+
+        function filterTasks(status, btn) {
+            // Update active button
+            document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+
+            // Filter task cards
+            document.querySelectorAll('.task-card').forEach(card => {
+                if (status === 'all' || card.dataset.status === status) {
+                    card.style.display = '';
+                } else {
+                    card.style.display = 'none';
+                }
+            });
+        }
+
+        // =====================================================================
+        // INIT
+        // =====================================================================
+        renderSummary();
+        renderSwimlanes();
+    </script>
+</body>
+</html>
